@@ -1,0 +1,167 @@
+--==============================
+-- FLY MOBILE LOOK DOWN - UPDATE V2
+--==============================
+
+local player = game.Players.LocalPlayer
+local gui = Instance.new("ScreenGui", player.PlayerGui)
+gui.Name = "MobileFlyGUI"
+gui.ResetOnSpawn = false
+
+-- UI CORNER FUNCTION
+local function addCorner(obj, radius)
+    local corner = Instance.new("UICorner", obj)
+    corner.CornerRadius = UDim.new(0, radius or 8)
+    return corner
+end
+
+-- MENU BUTTON
+local toggle = Instance.new("TextButton", gui)
+toggle.Size = UDim2.new(0, 60, 0, 60)
+toggle.Position = UDim2.new(0, 20, 0.5, -30)
+toggle.Text = "MENU"
+toggle.BackgroundColor3 = Color3.fromRGB(30, 30, 30)
+toggle.TextColor3 = Color3.fromRGB(255, 255, 255)
+toggle.Font = Enum.Font.GothamBold
+toggle.TextSize = 14
+addCorner(toggle, 12)
+
+-- FRAME
+local frame = Instance.new("Frame", gui)
+frame.Size = UDim2.new(0, 220, 0, 180)
+frame.Position = UDim2.new(0.5, -110, 0.5, -90)
+frame.BackgroundColor3 = Color3.fromRGB(40, 40, 40)
+frame.Visible = false
+frame.Active = true
+frame.Draggable = true
+addCorner(frame, 10)
+
+toggle.MouseButton1Click:Connect(function()
+    frame.Visible = not frame.Visible
+end)
+
+-- FLY BUTTON
+local flyBtn = Instance.new("TextButton", frame)
+flyBtn.Size = UDim2.new(1, -20, 0, 40)
+flyBtn.Position = UDim2.new(0, 10, 0.15, 0)
+flyBtn.Text = "BẬT BAY"
+flyBtn.BackgroundColor3 = Color3.fromRGB(0, 120, 215)
+flyBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+flyBtn.Font = Enum.Font.GothamBold
+flyBtn.TextSize = 16
+addCorner(flyBtn, 6)
+
+-- SPEED BOX
+local speedBox = Instance.new("TextBox", frame)
+speedBox.Size = UDim2.new(1, -20, 0, 40)
+speedBox.Position = UDim2.new(0, 10, 0.55, 0)
+speedBox.Text = "60"
+speedBox.PlaceholderText = "Nhập tốc độ..."
+speedBox.BackgroundColor3 = Color3.fromRGB(60, 60, 60)
+speedBox.TextColor3 = Color3.fromRGB(255, 255, 255)
+speedBox.PlaceholderColor3 = Color3.fromRGB(150, 150, 150)
+speedBox.Font = Enum.Font.Gotham
+speedBox.TextSize = 14
+speedBox.ClearTextOnFocus = true
+addCorner(speedBox, 6)
+
+--==============================
+-- FLY LOGIC
+--==============================
+local flying = false
+local speed = 60
+local bv, bg
+local rs = game:GetService("RunService")
+local flyConnection
+
+local function startFly()
+    local char = player.Character
+    if not char then return end
+    local hum = char:FindFirstChild("Humanoid")
+    local hrp = char:FindFirstChild("HumanoidRootPart")
+    if not hum or not hrp then return end
+
+    -- Ngăn nhân vật bị khựng animation
+    hum.PlatformStand = true
+
+    bv = Instance.new("BodyVelocity")
+    bv.MaxForce = Vector3.new(math.huge, math.huge, math.huge) -- Dùng math.huge để bám chắc hơn
+    bv.Velocity = Vector3.new(0,0,0)
+    bv.Parent = hrp
+
+    bg = Instance.new("BodyGyro")
+    bg.MaxTorque = Vector3.new(math.huge, math.huge, math.huge)
+    bg.CFrame = hrp.CFrame
+    bg.P = 10000 -- Giúp xoay camera mượt hơn
+    bg.Parent = hrp
+
+    flyConnection = rs.RenderStepped:Connect(function()
+        -- Kiểm tra xem nhân vật có còn tồn tại không (Tránh lỗi khi chết)
+        if not flying or not hrp or not hrp.Parent or not hum or not hum.Parent then
+            stopFly()
+            flying = false
+            flyBtn.Text = "BẬT BAY"
+            flyBtn.BackgroundColor3 = Color3.fromRGB(0, 120, 215)
+            return
+        end
+        
+        local cam = workspace.CurrentCamera
+        local moveDir = hum.MoveDirection
+
+        local lookY = cam.CFrame.LookVector.Y
+        local y = 0
+        
+        -- Logic nhìn lên xuống để bay (Đã tối ưu ngưỡng nhìn)
+        if lookY > 0.2 then
+            y = speed
+        elseif lookY < -0.2 then
+            y = -speed
+        end
+
+        bv.Velocity = Vector3.new(moveDir.X * speed, y, moveDir.Z * speed)
+        bg.CFrame = CFrame.new(hrp.Position, hrp.Position + cam.CFrame.LookVector)
+    end)
+end
+
+local function stopFly()
+    if bv then bv:Destroy() bv = nil end
+    if bg then bg:Destroy() bg = nil end
+    if flyConnection then flyConnection:Disconnect() flyConnection = nil end
+    
+    -- Trả lại trạng thái bình thường cho nhân vật
+    local char = player.Character
+    if char and char:FindFirstChild("Humanoid") then
+        char.Humanoid.PlatformStand = false
+    end
+end
+
+flyBtn.MouseButton1Click:Connect(function()
+    flying = not flying
+    if flying then
+        flyBtn.Text = "TẮT BAY"
+        flyBtn.BackgroundColor3 = Color3.fromRGB(215, 50, 50) -- Đổi màu đỏ khi đang bật
+        startFly()
+    else
+        flyBtn.Text = "BẬT BAY"
+        flyBtn.BackgroundColor3 = Color3.fromRGB(0, 120, 215) -- Đổi màu xanh khi tắt
+        stopFly()
+    end
+end)
+
+speedBox.FocusLost:Connect(function(enterPressed)
+    local num = tonumber(speedBox.Text)
+    if num and num > 0 then
+        speed = num
+    else
+        speedBox.Text = tostring(speed) -- Nếu nhập sai, trả về số cũ
+    end
+end)
+
+-- Đảm bảo tắt fly nếu người chơi rời game hoặc respawn
+player.CharacterAdded:Connect(function()
+    if flying then
+        flying = false
+        stopFly()
+        flyBtn.Text = "BẬT BAY"
+        flyBtn.BackgroundColor3 = Color3.fromRGB(0, 120, 215)
+    end
+end)
